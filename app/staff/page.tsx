@@ -1,18 +1,18 @@
 'use client';
 
-import { useMemo, useState, useRef } from 'react';
+import { useMemo, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { FloorLayout } from '@/components/tables/FloorLayout';
 import { MenuGrid } from '@/components/menu/MenuGrid';
 import { OrderSummary } from '@/components/cart/OrderSummary';
 import { OrderPanel } from '@/components/orders/OrderPanel';
 import { useAppStore } from '@/lib/store/appStore';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Product } from '@/lib/types';
 import { categories, products } from '@/lib/data/mock';
 
 export default function StaffDashboard() {
     const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-    const orderCounterRef = useRef(0);
     const rooms = useAppStore((state) => state.rooms);
     const orders = useAppStore((state) => state.orders);
     const cartItems = useAppStore((state) => state.cartItems);
@@ -20,10 +20,11 @@ export default function StaffDashboard() {
     const updateCartQuantity = useAppStore((state) => state.updateCartQuantity);
     const removeFromCart = useAppStore((state) => state.removeFromCart);
     const clearCart = useAppStore((state) => state.clearCart);
-    const addOrder = useAppStore((state) => state.addOrder);
+    const createOrder = useAppStore((state) => state.createOrder);
     const updateRoomStatus = useAppStore((state) => state.updateRoomStatus);
     const setSelectedOrderId = useAppStore((state) => state.setSelectedOrderId);
 
+    useSupabaseSync();
 
     const cartTotal = useMemo(
         () => cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
@@ -34,31 +35,16 @@ export default function StaffDashboard() {
         addToCart(product);
     };
 
-    const handleCheckout = () => {
+    const handleCheckout = async () => {
         if (cartItems.length === 0 || !selectedRoomId) {
             alert('Please select a room and add items to cart');
             return;
         }
 
-        const newOrder = {
-            id: `order-${++orderCounterRef.current}`,
-            roomId: selectedRoomId,
-            items: cartItems.map((item) => ({
-                id: item.id,
-                productId: item.productId,
-                productName: item.productName,
-                quantity: item.quantity,
-                price: item.price,
-                notes: item.notes,
-            })),
-            status: 'pending' as const,
-            createdAt: new Date(),
-            totalAmount: cartTotal,
-        };
-
-        addOrder(newOrder);
+        await createOrder(selectedRoomId, cartItems, cartTotal);
         clearCart();
         const roomNumber = selectedRoom?.number ?? selectedRoomId?.replace(/^room-/, '');
+        setSelectedOrderId(null);
         setSelectedRoomId(null);
 
         alert(`Order placed for Room ${roomNumber}!`);

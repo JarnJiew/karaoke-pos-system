@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { categories, products } from '@/lib/data/mock';
 import { useAppStore } from '@/lib/store/appStore';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { CategoryTabs } from '@/components/customer/CategoryTabs';
 import { CustomerCartBar } from '@/components/customer/CustomerCartBar';
 import { CustomerHeader } from '@/components/customer/CustomerHeader';
@@ -17,10 +18,12 @@ export default function CustomerApp() {
     const updateCartQuantity = useAppStore((state) => state.updateCartQuantity);
     const removeFromCart = useAppStore((state) => state.removeFromCart);
     const clearCart = useAppStore((state) => state.clearCart);
-    const addOrder = useAppStore((state) => state.addOrder);
+    const createOrder = useAppStore((state) => state.createOrder);
     const updateRoomStatus = useAppStore((state) => state.updateRoomStatus);
     const rooms = useAppStore((state) => state.rooms);
     const currentRoomId = useAppStore((state) => state.currentRoomId);
+
+    useSupabaseSync();
 
     const currentRoom = useMemo(
         () => rooms.find((room) => room.id === currentRoomId) ?? rooms[0],
@@ -46,31 +49,15 @@ export default function CustomerApp() {
         addToCart(product);
     };
 
-    const handleCheckout = () => {
+    const handleCheckout = async () => {
         if (itemCount === 0 || !currentRoom) {
             alert('Add items to the cart first.');
             return;
         }
 
-        const newOrder = {
-            id: `order-${Date.now()}`,
-            roomId: currentRoom.id,
-            items: cartItems.map((item) => ({
-                id: item.id,
-                productId: item.productId,
-                productName: item.productName,
-                quantity: item.quantity,
-                price: item.price,
-                notes: item.notes,
-            })),
-            status: 'pending' as const,
-            createdAt: new Date(),
-            totalAmount,
-        };
-
-        addOrder(newOrder);
+        await createOrder(currentRoom.id, cartItems, totalAmount);
         clearCart();
-        updateRoomStatus(currentRoom.id, 'occupied');
+        await updateRoomStatus(currentRoom.id, 'occupied');
         alert(`Order sent for Room ${currentRoom.number}!`);
     };
 
