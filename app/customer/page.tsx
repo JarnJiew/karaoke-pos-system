@@ -1,37 +1,77 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { categories, products, rooms } from '@/lib/data/mock';
-import { useCart } from '@/hooks/useCart';
+import { categories, products } from '@/lib/data/mock';
+import { useAppStore } from '@/lib/store/appStore';
 import { CategoryTabs } from '@/components/customer/CategoryTabs';
 import { CustomerCartBar } from '@/components/customer/CustomerCartBar';
 import { CustomerHeader } from '@/components/customer/CustomerHeader';
 import { ProductTile } from '@/components/customer/ProductTile';
 import { RoomStatusCard } from '@/components/customer/RoomStatusCard';
-import { Product, Room } from '@/lib/types';
+import { Product } from '@/lib/types';
 
 export default function CustomerApp() {
     const [activeCategory, setActiveCategory] = useState(categories[0]?.id || '');
-    const cart = useCart();
-    const currentRoom: Room = rooms[0];
+    const cartItems = useAppStore((state) => state.cartItems);
+    const addToCart = useAppStore((state) => state.addToCart);
+    const updateCartQuantity = useAppStore((state) => state.updateCartQuantity);
+    const removeFromCart = useAppStore((state) => state.removeFromCart);
+    const clearCart = useAppStore((state) => state.clearCart);
+    const addOrder = useAppStore((state) => state.addOrder);
+    const updateRoomStatus = useAppStore((state) => state.updateRoomStatus);
+    const rooms = useAppStore((state) => state.rooms);
+    const currentRoomId = useAppStore((state) => state.currentRoomId);
+
+    const currentRoom = useMemo(
+        () => rooms.find((room) => room.id === currentRoomId) ?? rooms[0],
+        [rooms, currentRoomId]
+    );
 
     const filteredProducts = useMemo(
         () => products.filter((product) => product.categoryId === activeCategory),
         [activeCategory]
     );
 
+    const totalAmount = useMemo(
+        () => cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+        [cartItems]
+    );
+
+    const itemCount = useMemo(
+        () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+        [cartItems]
+    );
+
     const handleAddToCart = (product: Product) => {
-        cart.addItem(product);
+        addToCart(product);
     };
 
     const handleCheckout = () => {
-        if (cart.itemCount === 0) {
+        if (itemCount === 0 || !currentRoom) {
             alert('Add items to the cart first.');
             return;
         }
 
+        const newOrder = {
+            id: `order-${Date.now()}`,
+            roomId: currentRoom.id,
+            items: cartItems.map((item) => ({
+                id: item.id,
+                productId: item.productId,
+                productName: item.productName,
+                quantity: item.quantity,
+                price: item.price,
+                notes: item.notes,
+            })),
+            status: 'pending' as const,
+            createdAt: new Date(),
+            totalAmount,
+        };
+
+        addOrder(newOrder);
+        clearCart();
+        updateRoomStatus(currentRoom.id, 'occupied');
         alert(`Order sent for Room ${currentRoom.number}!`);
-        cart.clearCart();
     };
 
     const handleCallStaff = () => {
@@ -47,14 +87,14 @@ export default function CustomerApp() {
             <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6">
                 <CustomerHeader
                     room={currentRoom}
-                    itemCount={cart.itemCount}
-                    totalAmount={cart.totalAmount}
+                    itemCount={itemCount}
+                    totalAmount={totalAmount}
                 />
 
                 <RoomStatusCard
-                    roomName={`Room ${currentRoom.number}`}
+                    roomName={`Room ${currentRoom?.number ?? '—'}`}
                     currentTimer="00:12:45"
-                    orderStatus="Ready to order"
+                    orderStatus={currentRoom?.status === 'occupied' ? 'Occupied' : 'Ready to order'}
                     onCallStaff={handleCallStaff}
                     onExtendTime={handleExtendTime}
                 />
@@ -93,12 +133,12 @@ export default function CustomerApp() {
             </div>
 
             <CustomerCartBar
-                items={cart.items}
-                totalAmount={cart.totalAmount}
-                itemCount={cart.itemCount}
+                items={cartItems}
+                totalAmount={totalAmount}
+                itemCount={itemCount}
                 onCheckout={handleCheckout}
-                onQuantityChange={cart.updateQuantity}
-                onRemoveItem={cart.removeItem}
+                onQuantityChange={updateCartQuantity}
+                onRemoveItem={removeFromCart}
             />
         </div>
     );
